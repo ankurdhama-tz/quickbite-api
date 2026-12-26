@@ -8,6 +8,11 @@ public static class DomainLimits
 {
     // Restaurants (US-01)
     public const int RestaurantNameMaxLength = 100;
+    public const int CityMaxLength = 100;              // our choice: the assignment gives no limit
+
+    // Customers (US-09): the assignment gives no limits for name/email, these are our choices
+    public const int CustomerNameMaxLength = 100;
+    public const int CustomerEmailMaxLength = 254;     // practical maximum length of an email address
 
     // Dishes (US-05)
     public const int DishNameMaxLength = 100;
