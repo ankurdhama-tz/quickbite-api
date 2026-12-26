@@ -1,7 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using QuickBite.Application.Common.Persistence;
+using QuickBite.Application.Dishes;
+using QuickBite.Application.Restaurants;
 using QuickBite.Infrastructure.Persistence;
+using QuickBite.Infrastructure.Persistence.Repositories;
 using QuickBite.Infrastructure.Persistence.Seeding;
 
 namespace QuickBite.Infrastructure;
@@ -19,6 +22,8 @@ public static class DependencyInjection
         services.AddDbContext<QuickBiteDbContext>(options => options.UseNpgsql(connectionString));
         // Same instance as the DbContext in this request, so repositories and the unit of work share one change tracker.
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<QuickBiteDbContext>());
+        services.AddScoped<IRestaurantRepository, RestaurantRepository>();
+        services.AddScoped<IDishRepository, DishRepository>();
         services.AddScoped<DataSeeder>();
 
         return services;

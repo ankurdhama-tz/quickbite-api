@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\QuickBite.Domain\QuickBite.Domain.csproj" />
@@ -15,5 +15,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Services and validators are internal (only reachable through their interfaces); the unit tests may see them. -->
+    <InternalsVisibleTo Include="QuickBite.UnitTests" />
+  </ItemGroup>
 
 </Project>

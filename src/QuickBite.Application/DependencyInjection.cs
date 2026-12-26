@@ -1,5 +1,6 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
+using QuickBite.Application.Restaurants;
 
 namespace QuickBite.Application;
 
@@ -10,6 +11,9 @@ public static class DependencyInjection
     {
         // Finds every AbstractValidator<T> in this project and registers it as IValidator<T>.
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly, includeInternalTypes: true);
+
+        // Scoped = one instance per HTTP request, the same lifetime as the DbContext the repositories use.
+        services.AddScoped<IRestaurantService, RestaurantService>();
 
         return services;
     }
