@@ -53,6 +53,24 @@ public class GlobalExceptionHandlerTests
     }
 
     [Fact]
+    public async Task A_validation_failure_is_a_400_with_errors_per_field()
+    {
+        var exception = new FluentValidation.ValidationException(
+        [
+            new FluentValidation.Results.ValidationFailure("PageSize", "'Page Size' must be between 1 and 100."),
+            new FluentValidation.Results.ValidationFailure("SortBy", "'Sort By' must be one of: name, joined."),
+            new FluentValidation.Results.ValidationFailure("SortBy", "Second message for the same field.")
+        ]);
+
+        var (status, _, body) = await Handle(exception);
+
+        Assert.Equal(400, status);
+        var errors = body.GetProperty("errors");
+        Assert.Equal(1, errors.GetProperty("pageSize").GetArrayLength());     // camelCase, like the JSON fields
+        Assert.Equal(2, errors.GetProperty("sortBy").GetArrayLength());       // grouped by field
+    }
+
+    [Fact]
     public async Task Business_rule_details_are_listed_as_problems()
     {
         var exception = new BusinessRuleException("Some dishes cannot be ordered.",

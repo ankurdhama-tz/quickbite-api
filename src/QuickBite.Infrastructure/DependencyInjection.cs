@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using QuickBite.Application.Common.Persistence;
 using QuickBite.Infrastructure.Persistence;
 using QuickBite.Infrastructure.Persistence.Seeding;
 
@@ -16,6 +17,8 @@ public static class DependencyInjection
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
         services.AddDbContext<QuickBiteDbContext>(options => options.UseNpgsql(connectionString));
+        // Same instance as the DbContext in this request, so repositories and the unit of work share one change tracker.
+        services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<QuickBiteDbContext>());
         services.AddScoped<DataSeeder>();
 
         return services;

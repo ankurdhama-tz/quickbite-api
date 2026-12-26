@@ -1,3 +1,5 @@
+using System.Text.Json;
+using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using QuickBite.Domain.Common;
@@ -6,6 +8,7 @@ namespace QuickBite.Api.ErrorHandling;
 
 /// <summary>
 /// The one place where exceptions become HTTP responses. Controllers never catch anything.
+/// A failed request validator maps to 400 with per-field errors (D5).
 /// Expected business outcomes (DomainException children) map to 404 / 409 / 422 with their message;
 /// anything else is a bug: 500, logged with the full exception, and no internal details sent to the client.
 /// </summary>
@@ -17,6 +20,7 @@ internal sealed class GlobalExceptionHandler(
     {
         var (statusCode, title) = exception switch
         {
+            ValidationException => (StatusCodes.Status400BadRequest, "One or more validation errors occurred"),
             NotFoundException => (StatusCodes.Status404NotFound, "Resource not found"),
             ConflictException => (StatusCodes.Status409Conflict, "Conflict with the current state"),
             BusinessRuleException => (StatusCodes.Status422UnprocessableEntity, "Business rule violated"),
@@ -41,9 +45,20 @@ internal sealed class GlobalExceptionHandler(
             Status = statusCode,
             Title = title,
             // Domain messages are written for the client. A bug's message may expose internals, so never send it.
-            Detail = exception is DomainException ? exception.Message : "Please try again later.",
+            Detail = exception switch
+            {
+                ValidationException => "See the errors for details.",
+                DomainException => exception.Message,
+                _ => "Please try again later."
+            },
             Instance = $"{httpContext.Request.Method} {httpContext.Request.Path}"
         };
+
+        // Same "errors" shape ASP.NET Core uses for its own model-binding 400s: { "fieldName": ["message", ...] }.
+        if (exception is ValidationException validation)
+            problem.Extensions["errors"] = validation.Errors
+                .GroupBy(e => JsonNamingPolicy.CamelCase.ConvertName(e.PropertyName))
+                .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToArray());
 
         // US-10 AC6: "the response names the problem dishes".
         if (exception is BusinessRuleException { Details.Count: > 0 } businessRule)

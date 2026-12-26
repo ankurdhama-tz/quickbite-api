@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using QuickBite.Application.Common.Persistence;
 using QuickBite.Domain.Common;
 using QuickBite.Domain.Customers;
 using QuickBite.Domain.Dishes;
@@ -10,8 +11,9 @@ namespace QuickBite.Infrastructure.Persistence;
 /// <summary>
 /// EF Core's view of the database: one DbSet per table we query directly. The table and column rules live in
 /// the Configurations folder, one class per entity, so this file stays short.
+/// It is also the unit of work: DbContext already has exactly the SaveChangesAsync that IUnitOfWork asks for.
 /// </summary>
-public class QuickBiteDbContext(DbContextOptions<QuickBiteDbContext> options) : DbContext(options)
+public class QuickBiteDbContext(DbContextOptions<QuickBiteDbContext> options) : DbContext(options), IUnitOfWork
 {
     public DbSet<Restaurant> Restaurants => Set<Restaurant>();
     public DbSet<Dish> Dishes => Set<Dish>();

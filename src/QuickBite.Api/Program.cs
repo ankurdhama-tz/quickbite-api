@@ -1,4 +1,6 @@
+using System.Text.Json.Serialization;
 using QuickBite.Api.ErrorHandling;
+using QuickBite.Application;
 using QuickBite.Infrastructure;
 using QuickBite.Infrastructure.Persistence;
 
@@ -9,6 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Fail at startup, loudly, if the connection string is missing (not later on the first request).
 var connectionString = builder.Configuration.GetConnectionString("QuickBite")
     ?? throw new InvalidOperationException("Connection string 'QuickBite' is not configured.");
+builder.Services.AddApplication();
 builder.Services.AddInfrastructure(connectionString);
 
 // One clock for the whole app (D11). Code asks for TimeProvider; tests can swap in a fake one.
@@ -18,7 +21,9 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
-builder.Services.AddControllers();
+// Enums travel as text in JSON ("MainCourse", not 2): readable, and reordering the enum can't break clients.
+builder.Services.AddControllers()
+    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
