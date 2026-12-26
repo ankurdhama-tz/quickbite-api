@@ -1,6 +1,511 @@
-@QuickBite.Api_HostAddress = http://localhost:5152
+###############################################################################
+# QuickBite API: every user story (US-01 to US-16), happy paths AND failures.
+#
+# How to use
+#   1. docker compose up -d          (PostgreSQL on port 5433)
+#   2. dotnet run --project src/QuickBite.Api   (migrates + seeds on start, in Development)
+#   3. Run the requests top to bottom: Visual Studio 2022 17.12+, Rider, or VS Code
+#      with the "REST Client" extension. Later requests reuse ids returned by earlier
+#      ones (# @name + {{name.response.body.$.id}}), so run each named request first.
+#
+# The file can be run again and again: the sign-up uses a random email, and every
+# state change is made on objects this file creates. The only seed rows touched are
+# Paneer Tikka (edited for the snapshot demo, then put back) and new orders added.
+#
+# Status code convention (see README):
+#   400 the request alone is wrong        404 something named does not exist
+#   409 conflicts with the current state  422 valid, but a business rule blocks it
+###############################################################################
 
-GET {{QuickBite.Api_HostAddress}}/weatherforecast/
-Accept: application/json
+@baseUrl = http://localhost:5152
 
-###
+# Seed data (fixed ids, see SeedIds.cs). 1… = restaurant, 2… = dish, 3… = customer.
+@spiceRoute   = 10000000-0000-0000-0000-000000000001
+@dosaCorner   = 10000000-0000-0000-0000-000000000002
+@nightOwl     = 10000000-0000-0000-0000-000000000003
+@paneerTikka  = 20000000-0000-0000-0000-000000000001
+@dalMakhani   = 20000000-0000-0000-0000-000000000002
+@butterNaan   = 20000000-0000-0000-0000-000000000003
+@gulabJamun   = 20000000-0000-0000-0000-000000000004
+@masalaDosa   = 20000000-0000-0000-0000-000000000011
+@asha         = 30000000-0000-0000-0000-000000000001
+@rahul        = 30000000-0000-0000-0000-000000000002
+@unknownId    = 00000000-0000-0000-0000-00000000dead
+
+
+###############################################################################
+# US-01 · Onboard a restaurant
+###############################################################################
+
+### US-01 ✅ 201 + Location header; starts CLOSED with a joinedAt time (AC2, AC3)
+# @name newRestaurant
+POST {{baseUrl}}/api/restaurants
+Content-Type: application/json
+
+{ "name": "Tandoor Express", "city": "Mumbai" }
+
+### US-01 ❌ 400: name and city missing (both named in "errors")
+POST {{baseUrl}}/api/restaurants
+Content-Type: application/json
+
+{ "city": "" }
+
+### US-01 ❌ 400: name longer than 100 characters
+POST {{baseUrl}}/api/restaurants
+Content-Type: application/json
+
+{ "name": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "city": "Pune" }
+
+### US-01 ❌ 400: malformed JSON (no internal type names leak out)
+POST {{baseUrl}}/api/restaurants
+Content-Type: application/json
+
+{ "name": "Broken", "city":
+
+###############################################################################
+# US-02 · Browse restaurants
+###############################################################################
+
+### US-02 ✅ first page, default sort (name ascending), with totalCount and totalPages (AC3)
+GET {{baseUrl}}/api/restaurants
+
+### US-02 ✅ filter by city (case ignored) and open only (AC1)
+GET {{baseUrl}}/api/restaurants?city=pune&isOpen=true
+
+### US-02 ✅ newest first, two per page, page 2 (AC2, AC3)
+GET {{baseUrl}}/api/restaurants?sortBy=joined&sortDirection=desc&page=2&pageSize=2
+
+### US-02 ❌ 400: sorting by a field that is not allowed (AC2)
+GET {{baseUrl}}/api/restaurants?sortBy=rating
+
+### US-02 ❌ 400: page size above the maximum of 100, page 0
+GET {{baseUrl}}/api/restaurants?page=0&pageSize=500
+
+###############################################################################
+# US-03 · View a restaurant
+###############################################################################
+
+### US-03 ✅ name, city, open state and number of AVAILABLE dishes (AC1)
+GET {{baseUrl}}/api/restaurants/{{spiceRoute}}
+
+### US-03 ❌ 404: unknown restaurant (AC2)
+GET {{baseUrl}}/api/restaurants/{{unknownId}}
+
+###############################################################################
+# US-04 · Open or close a restaurant
+###############################################################################
+
+### US-04 ✅ open the new restaurant (AC1)
+PATCH {{baseUrl}}/api/restaurants/{{newRestaurant.response.body.$.id}}/status
+Content-Type: application/json
+
+{ "isOpen": true }
+
+### US-04 ❌ 400: an empty body is NOT a silent "close"
+PATCH {{baseUrl}}/api/restaurants/{{newRestaurant.response.body.$.id}}/status
+Content-Type: application/json
+
+{ }
+
+### US-04 ❌ 404: unknown restaurant
+PATCH {{baseUrl}}/api/restaurants/{{unknownId}}/status
+Content-Type: application/json
+
+{ "isOpen": true }
+
+###############################################################################
+# US-05 · Add a dish   (+ US-15 AC1: mark it vegetarian)
+###############################################################################
+
+### US-05 ✅ 201; available by default (AC3); not vegetarian when the flag is left out (US-15)
+# @name newDish
+POST {{baseUrl}}/api/restaurants/{{newRestaurant.response.body.$.id}}/dishes
+Content-Type: application/json
+
+{ "name": "Chicken Tikka", "description": "Six pieces", "price": 320.00, "category": "Starter" }
+
+### US-05 + US-15 ✅ 201; a vegetarian dish
+# @name vegDish
+POST {{baseUrl}}/api/restaurants/{{newRestaurant.response.body.$.id}}/dishes
+Content-Type: application/json
+
+{ "name": "Veg Biryani", "price": 260.00, "category": "MainCourse", "isVegetarian": true }
+
+### US-05 ❌ 400: price 0, unknown category, missing name (AC1, AC2)
+POST {{baseUrl}}/api/restaurants/{{newRestaurant.response.body.$.id}}/dishes
+Content-Type: application/json
+
+{ "price": 0, "category": "Snack" }
+
+### US-05 ❌ 400: price above ₹10,000 and more than two decimals
+POST {{baseUrl}}/api/restaurants/{{newRestaurant.response.body.$.id}}/dishes
+Content-Type: application/json
+
+{ "name": "Gold Thali", "price": 10000.001, "category": "MainCourse" }
+
+### US-05 ❌ 404: unknown restaurant (AC4)
+POST {{baseUrl}}/api/restaurants/{{unknownId}}/dishes
+Content-Type: application/json
+
+{ "name": "Soup", "price": 100, "category": "Starter" }
+
+###############################################################################
+# US-06 · Edit a dish   (+ US-15 AC1)
+###############################################################################
+
+### US-06 ✅ change name, price, category; mark vegetarian
+PUT {{baseUrl}}/api/restaurants/{{newRestaurant.response.body.$.id}}/dishes/{{newDish.response.body.$.id}}
+Content-Type: application/json
+
+{ "name": "Chicken Tikka (8 pcs)", "description": "Eight pieces", "price": 380.00, "category": "MainCourse", "isVegetarian": false }
+
+### US-06 ❌ 400: the same rules as US-05 (AC1)
+PUT {{baseUrl}}/api/restaurants/{{newRestaurant.response.body.$.id}}/dishes/{{newDish.response.body.$.id}}
+Content-Type: application/json
+
+{ "name": "", "price": -5, "category": "MainCourse" }
+
+### US-06 ❌ 404: a dish of ANOTHER restaurant cannot be edited through this one
+PUT {{baseUrl}}/api/restaurants/{{newRestaurant.response.body.$.id}}/dishes/{{paneerTikka}}
+Content-Type: application/json
+
+{ "name": "Hijack", "price": 1, "category": "Starter" }
+
+### US-06 AC2 → see "Snapshot" under US-11 below.
+
+###############################################################################
+# US-07 · Take a dish off sale
+###############################################################################
+
+### US-07 ✅ mark unavailable (AC1)
+PATCH {{baseUrl}}/api/restaurants/{{newRestaurant.response.body.$.id}}/dishes/{{newDish.response.body.$.id}}/availability
+Content-Type: application/json
+
+{ "isAvailable": false }
+
+### US-07 ✅ and available again (AC1)
+PATCH {{baseUrl}}/api/restaurants/{{newRestaurant.response.body.$.id}}/dishes/{{newDish.response.body.$.id}}/availability
+Content-Type: application/json
+
+{ "isAvailable": true }
+
+### US-07 ❌ 400: empty body
+PATCH {{baseUrl}}/api/restaurants/{{newRestaurant.response.body.$.id}}/dishes/{{newDish.response.body.$.id}}/availability
+Content-Type: application/json
+
+{ }
+
+### US-07 AC2: there is no DELETE endpoint for dishes on purpose → 405 Method Not Allowed
+DELETE {{baseUrl}}/api/restaurants/{{newRestaurant.response.body.$.id}}/dishes/{{newDish.response.body.$.id}}
+
+###############################################################################
+# US-08 · Browse a menu   (+ US-15 AC3)
+###############################################################################
+
+### US-08 ✅ whole menu, name order; every dish shows isAvailable and isVegetarian
+GET {{baseUrl}}/api/restaurants/{{spiceRoute}}/dishes
+
+### US-08 ✅ starters under ₹300, available only, most expensive first (AC1, AC2)
+GET {{baseUrl}}/api/restaurants/{{spiceRoute}}/dishes?category=Starter&maxPrice=300&availableOnly=true&sortBy=price&sortDirection=desc
+
+### US-08 ✅ paging (AC3)
+GET {{baseUrl}}/api/restaurants/{{spiceRoute}}/dishes?page=1&pageSize=2
+
+### US-15 ✅ vegetarian dishes only (AC3)
+GET {{baseUrl}}/api/restaurants/{{newRestaurant.response.body.$.id}}/dishes?vegetarianOnly=true
+
+### US-08 ❌ 400: unknown sort field (AC2) and negative max price
+GET {{baseUrl}}/api/restaurants/{{spiceRoute}}/dishes?sortBy=rating&maxPrice=-1
+
+### US-08 ❌ 404: unknown restaurant (AC4)
+GET {{baseUrl}}/api/restaurants/{{unknownId}}/dishes
+
+###############################################################################
+# US-09 · Sign up as a customer
+###############################################################################
+
+### US-09 ✅ 201 + Location; joinedAt recorded (AC3). Random email so the file can be re-run.
+# @name newCustomer
+POST {{baseUrl}}/api/customers
+Content-Type: application/json
+
+{ "fullName": "Priya Shah", "email": "priya.{{$randomInt 100000 999999}}@example.com", "phone": "9000012345" }
+
+### US-09 ✅ fetch the customer through the Location
+GET {{baseUrl}}/api/customers/{{newCustomer.response.body.$.id}}
+
+### US-09 ❌ 409: an email that already exists, in a different case (AC2)
+POST {{baseUrl}}/api/customers
+Content-Type: application/json
+
+{ "fullName": "Asha Again", "email": "ASHA.RAO@Example.com", "phone": "9876543210" }
+
+### US-09 ❌ 400: invalid email, phone not 10 digits, name missing (AC1)
+POST {{baseUrl}}/api/customers
+Content-Type: application/json
+
+{ "email": "not-an-email", "phone": "12345" }
+
+### US-09 ❌ 404: unknown customer
+GET {{baseUrl}}/api/customers/{{unknownId}}
+
+###############################################################################
+# US-10 · Place an order
+###############################################################################
+
+### US-10 ✅ 201: ₹280 + 1 × ₹60 = ₹340 → fee ₹40 → total ₹380 (AC7, AC8, AC9, AC10)
+# @name order
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "customerId": "{{asha}}",
+  "restaurantId": "{{spiceRoute}}",
+  "items": [
+    { "dishId": "{{paneerTikka}}", "quantity": 1 },
+    { "dishId": "{{butterNaan}}",  "quantity": 1 }
+  ]
+}
+
+### US-10 ✅ 201: ₹280 + ₹240 = ₹520 ≥ ₹500 → FREE delivery, total ₹520.00 (AC8)
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "customerId": "{{rahul}}",
+  "restaurantId": "{{spiceRoute}}",
+  "items": [
+    { "dishId": "{{paneerTikka}}", "quantity": 1 },
+    { "dishId": "{{dalMakhani}}",  "quantity": 1 }
+  ]
+}
+
+### US-10 ✅ 201: a second order, used for cancellation below (US-14, US-16)
+# @name orderToCancel
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "customerId": "{{newCustomer.response.body.$.id}}",
+  "restaurantId": "{{dosaCorner}}",
+  "items": [ { "dishId": "{{masalaDosa}}", "quantity": 2 } ]
+}
+
+### US-10 ❌ 400: no dishes at all (AC2)
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{ "customerId": "{{asha}}", "restaurantId": "{{spiceRoute}}", "items": [] }
+
+### US-10 ❌ 400: quantity 0 and 11 → each line named, e.g. "items[1].quantity" (AC2)
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "customerId": "{{asha}}",
+  "restaurantId": "{{spiceRoute}}",
+  "items": [
+    { "dishId": "{{paneerTikka}}", "quantity": 0 },
+    { "dishId": "{{butterNaan}}",  "quantity": 11 }
+  ]
+}
+
+### US-10 ❌ 400: the same dish twice → increase the quantity instead (AC3)
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "customerId": "{{asha}}",
+  "restaurantId": "{{spiceRoute}}",
+  "items": [
+    { "dishId": "{{paneerTikka}}", "quantity": 1 },
+    { "dishId": "{{paneerTikka}}", "quantity": 2 }
+  ]
+}
+
+### US-10 ❌ 404: unknown customer (AC4)
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{ "customerId": "{{unknownId}}", "restaurantId": "{{spiceRoute}}", "items": [ { "dishId": "{{paneerTikka}}", "quantity": 1 } ] }
+
+### US-10 ❌ 404: unknown restaurant (AC4)
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{ "customerId": "{{asha}}", "restaurantId": "{{unknownId}}", "items": [ { "dishId": "{{paneerTikka}}", "quantity": 1 } ] }
+
+### US-10 ❌ 422: Night Owl Cafe is CLOSED (AC5; also US-04 AC2)
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{ "customerId": "{{asha}}", "restaurantId": "{{nightOwl}}", "items": [ { "dishId": "20000000-0000-0000-0000-000000000021", "quantity": 1 } ] }
+
+### US-10 ❌ 422: Gulab Jamun is unavailable AND Masala Dosa belongs to another restaurant → both named in "problems" (AC6, US-07 AC3)
+POST {{baseUrl}}/api/orders
+Content-Type: application/json
+
+{
+  "customerId": "{{asha}}",
+  "restaurantId": "{{spiceRoute}}",
+  "items": [
+    { "dishId": "{{paneerTikka}}", "quantity": 1 },
+    { "dishId": "{{gulabJamun}}",  "quantity": 1 },
+    { "dishId": "{{masalaDosa}}",  "quantity": 1 }
+  ]
+}
+
+###############################################################################
+# US-11 · View an order
+###############################################################################
+
+### US-11 ✅ status, restaurant name, customer name, every dish, money (AC1). One SQL command (AC3).
+GET {{baseUrl}}/api/orders/{{order.response.body.$.id}}
+
+### US-11 ❌ 404: unknown order (AC2)
+GET {{baseUrl}}/api/orders/{{unknownId}}
+
+### US-06 AC2 · Snapshot, step 1: change Paneer Tikka's price on the menu…
+PUT {{baseUrl}}/api/restaurants/{{spiceRoute}}/dishes/{{paneerTikka}}
+Content-Type: application/json
+
+{ "name": "Paneer Tikka (Chef's special)", "description": "Chargrilled cottage cheese with peppers", "price": 999.00, "category": "Starter", "isVegetarian": true }
+
+### US-06 AC2 · Snapshot, step 2: …the order still shows "Paneer Tikka" at ₹280
+GET {{baseUrl}}/api/orders/{{order.response.body.$.id}}
+
+### US-06 AC2 · Snapshot, step 3: put the menu back as it was
+PUT {{baseUrl}}/api/restaurants/{{spiceRoute}}/dishes/{{paneerTikka}}
+Content-Type: application/json
+
+{ "name": "Paneer Tikka", "description": "Chargrilled cottage cheese with peppers", "price": 280.00, "category": "Starter", "isVegetarian": true }
+
+###############################################################################
+# US-12 · Order history
+###############################################################################
+
+### US-12 ✅ newest first, paged; summary rows without the dish list (AC1, AC3)
+GET {{baseUrl}}/api/customers/{{asha}}/orders?page=1&pageSize=5
+
+### US-12 ✅ filter by status (AC2)
+GET {{baseUrl}}/api/customers/{{asha}}/orders?status=Placed
+
+### US-12 ✅ a customer with no orders gets 200 with an empty list, not an error (AC4). Meera (seed) never orders in this file.
+GET {{baseUrl}}/api/customers/30000000-0000-0000-0000-000000000003/orders
+
+### US-12 ❌ 400: unknown status value
+GET {{baseUrl}}/api/customers/{{asha}}/orders?status=Eaten
+
+### US-12 ❌ 404: unknown customer (AC4)
+GET {{baseUrl}}/api/customers/{{unknownId}}/orders
+
+###############################################################################
+# US-13 · Move an order forward
+###############################################################################
+
+### US-13 ❌ 409: skipping Preparing (Placed → Delivered) (AC2)
+PATCH {{baseUrl}}/api/orders/{{order.response.body.$.id}}/status
+Content-Type: application/json
+
+{ "status": "Delivered" }
+
+### US-13 ✅ Placed → Preparing; lastStatusChangedAt updated (AC1, AC4)
+PATCH {{baseUrl}}/api/orders/{{order.response.body.$.id}}/status
+Content-Type: application/json
+
+{ "status": "Preparing" }
+
+### US-14 ❌ 409: too late to cancel, the kitchen started; the response says why (AC2)
+POST {{baseUrl}}/api/orders/{{order.response.body.$.id}}/cancel
+Content-Type: application/json
+
+{ "reason": "Changed my mind" }
+
+### US-13 ❌ 409: going backwards (Preparing → Placed) (AC2)
+PATCH {{baseUrl}}/api/orders/{{order.response.body.$.id}}/status
+Content-Type: application/json
+
+{ "status": "Placed" }
+
+### US-13 ✅ Preparing → OutForDelivery
+PATCH {{baseUrl}}/api/orders/{{order.response.body.$.id}}/status
+Content-Type: application/json
+
+{ "status": "OutForDelivery" }
+
+### US-13 ✅ OutForDelivery → Delivered
+PATCH {{baseUrl}}/api/orders/{{order.response.body.$.id}}/status
+Content-Type: application/json
+
+{ "status": "Delivered" }
+
+### US-13 ❌ 409: Delivered is final (AC3)
+PATCH {{baseUrl}}/api/orders/{{order.response.body.$.id}}/status
+Content-Type: application/json
+
+{ "status": "Preparing" }
+
+### US-13 ❌ 400: missing / unknown status
+PATCH {{baseUrl}}/api/orders/{{order.response.body.$.id}}/status
+Content-Type: application/json
+
+{ "status": "Teleported" }
+
+### US-13 ❌ 404: unknown order
+PATCH {{baseUrl}}/api/orders/{{unknownId}}/status
+Content-Type: application/json
+
+{ "status": "Preparing" }
+
+###############################################################################
+# US-14 · Cancel an order   (+ US-16 reason)
+###############################################################################
+
+### US-16 ❌ 400: no body at all (what a Sprint 1 client sends) → "reason" is required (AC1)
+POST {{baseUrl}}/api/orders/{{orderToCancel.response.body.$.id}}/cancel
+
+### US-16 ❌ 400: blank reason (AC1)
+POST {{baseUrl}}/api/orders/{{orderToCancel.response.body.$.id}}/cancel
+Content-Type: application/json
+
+{ "reason": "   " }
+
+### US-16 ❌ 400: reason longer than 250 characters (AC1)
+POST {{baseUrl}}/api/orders/{{orderToCancel.response.body.$.id}}/cancel
+Content-Type: application/json
+
+{ "reason": "This reason is far too long. This reason is far too long. This reason is far too long. This reason is far too long. This reason is far too long. This reason is far too long. This reason is far too long. This reason is far too long. This reason is far too long." }
+
+### US-14 + US-16 ✅ cancelled while Placed; reason and cancelledAt stored and shown (US-14 AC1, US-16 AC1-AC3)
+POST {{baseUrl}}/api/orders/{{orderToCancel.response.body.$.id}}/cancel
+Content-Type: application/json
+
+{ "reason": "Ordered from the wrong address" }
+
+### US-16 ✅ the reason is shown when viewing the order (AC3)
+GET {{baseUrl}}/api/orders/{{orderToCancel.response.body.$.id}}
+
+### US-14 ❌ 409: already Cancelled, which is final (AC2)
+POST {{baseUrl}}/api/orders/{{orderToCancel.response.body.$.id}}/cancel
+Content-Type: application/json
+
+{ "reason": "Again" }
+
+### US-13 ❌ 409: a cancelled order cannot move either (US-13 AC3)
+PATCH {{baseUrl}}/api/orders/{{orderToCancel.response.body.$.id}}/status
+Content-Type: application/json
+
+{ "status": "Preparing" }
+
+### US-14 ❌ 404: unknown order (AC3)
+POST {{baseUrl}}/api/orders/{{unknownId}}/cancel
+Content-Type: application/json
+
+{ "reason": "Does not exist" }
+
+###############################################################################
+# Anything else
+###############################################################################
+
+### ❌ 404 as ProblemDetails for an unknown URL (consistent error shape everywhere)
+GET {{baseUrl}}/api/menus
