@@ -1,0 +1,21 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using QuickBite.Infrastructure.Persistence;
+
+namespace QuickBite.Infrastructure;
+
+/// <summary>
+/// Everything the Infrastructure layer registers, behind one call. Program.cs only says
+/// builder.Services.AddInfrastructure(...) and never needs to know about EF Core or Npgsql.
+/// </summary>
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+
+        services.AddDbContext<QuickBiteDbContext>(options => options.UseNpgsql(connectionString));
+
+        return services;
+    }
+}
