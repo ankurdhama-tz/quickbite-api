@@ -65,3 +65,7 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+// Top-level statements compile into an internal Program class; this makes it public so the integration tests
+// can start the real app with WebApplicationFactory<Program>.
+public partial class Program;
