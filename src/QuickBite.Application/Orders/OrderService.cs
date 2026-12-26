@@ -16,6 +16,8 @@ public interface IOrderService
     Task<OrderDetailsResponse> PlaceAsync(PlaceOrderRequest request, CancellationToken cancellationToken = default);
     Task<OrderDetailsResponse> GetAsync(Guid orderId, CancellationToken cancellationToken = default);
     Task<PagedResult<OrderSummaryResponse>> ListForCustomerAsync(Guid customerId, OrderHistoryQuery query, CancellationToken cancellationToken = default);
+    Task<OrderDetailsResponse> ChangeStatusAsync(Guid orderId, ChangeOrderStatusRequest request, CancellationToken cancellationToken = default);
+    Task<OrderDetailsResponse> CancelAsync(Guid orderId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>The order use cases. The rules themselves live in the Order entity; this class gathers what it needs.</summary>
@@ -27,6 +29,7 @@ internal sealed class OrderService(
     IUnitOfWork unitOfWork,
     IValidator<PlaceOrderRequest> placeValidator,
     IValidator<OrderHistoryQuery> historyValidator,
+    IValidator<ChangeOrderStatusRequest> statusValidator,
     IOptionsSnapshot<DeliveryFeeOptions> deliveryFees,
     TimeProvider clock,
     ILogger<OrderService> logger) : IOrderService
@@ -81,4 +84,45 @@ internal sealed class OrderService(
 
         return await orders.ListForCustomerAsync(customerId, query, cancellationToken);
     }
+
+    /// <summary>
+    /// US-13: the restaurant manager moves the order one step forward. The state machine lives in Order.MoveTo,
+    /// which throws ConflictException (409) for a skip, a step backwards, or a final order (AC2, AC3).
+    /// </summary>
+    public async Task<OrderDetailsResponse> ChangeStatusAsync(
+        Guid orderId, ChangeOrderStatusRequest request, CancellationToken cancellationToken = default)
+    {
+        await statusValidator.ValidateAndThrowAsync(request, cancellationToken);
+
+        var order = await LoadForUpdateAsync(orderId, cancellationToken);
+        var previous = order.Status;
+
+        order.MoveTo(request.Status!.Value, clock.GetUtcNow());                                // records the time (AC4)
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        LogStatusChanged(order.Id, previous, order.Status);
+        return await GetAsync(order.Id, cancellationToken);
+    }
+
+    /// <summary>US-14: the customer cancels. Only while Placed; otherwise Order.Cancel throws a 409 saying why.</summary>
+    public async Task<OrderDetailsResponse> CancelAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        var order = await LoadForUpdateAsync(orderId, cancellationToken);                       // 404 (AC3)
+        var previous = order.Status;
+
+        order.Cancel(clock.GetUtcNow());                                                        // 409 (AC2)
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        LogStatusChanged(order.Id, previous, order.Status);
+        return await GetAsync(order.Id, cancellationToken);
+    }
+
+    private async Task<Order> LoadForUpdateAsync(Guid orderId, CancellationToken cancellationToken) =>
+        await orders.GetForUpdateAsync(orderId, cancellationToken)
+            ?? throw new NotFoundException($"Order {orderId} was not found.");
+
+    // Required by the assignment: structured log for "status changed". One template for moves and cancellations,
+    // so a log search for NewStatus = "Cancelled" finds every cancellation.
+    private void LogStatusChanged(Guid orderId, OrderStatus previous, OrderStatus current) =>
+        logger.LogInformation("Order {OrderId} status changed from {PreviousStatus} to {NewStatus}", orderId, previous, current);
 }

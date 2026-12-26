@@ -32,6 +32,7 @@ public class OrderServiceTests
         _orders, _customers, _restaurants, _dishes, _unitOfWork,
         new PlaceOrderRequestValidator(),
         new OrderHistoryQueryValidator(),
+        new ChangeOrderStatusRequestValidator(),
         new FakeOptionsSnapshot<DeliveryFeeOptions>(new DeliveryFeeOptions { Fee = fee, FreeDeliveryThreshold = threshold }),
         new FixedTimeProvider(Now),
         NullLogger<OrderService>.Instance);
@@ -205,5 +206,84 @@ public class OrderServiceTests
     {
         await Assert.ThrowsAsync<ValidationException>(() =>
             CreateService().ListForCustomerAsync(_customer.Id, new OrderHistoryQuery { Status = (OrderStatus)99 }));
+    }
+
+    // ---------- Move forward (US-13) and cancel (US-14) ----------
+
+    private async Task<Guid> PlaceAnOrderAsync(OrderService service)
+    {
+        var dish = DishFor(_restaurant);
+        _dishes.Items.Add(dish);
+        return (await service.PlaceAsync(RequestFor((dish.Id, 1)))).Id;
+    }
+
+    [Fact]
+    public async Task ChangeStatus_moves_one_step_and_saves()
+    {
+        var service = CreateService();
+        var orderId = await PlaceAnOrderAsync(service);
+        var savesBefore = _unitOfWork.SaveCount;
+
+        var order = await service.ChangeStatusAsync(orderId, new ChangeOrderStatusRequest(OrderStatus.Preparing));
+
+        Assert.Equal(OrderStatus.Preparing, order.Status);                 // AC1
+        Assert.Equal(savesBefore + 1, _unitOfWork.SaveCount);
+    }
+
+    [Fact]
+    public async Task ChangeStatus_skipping_a_step_is_a_conflict_and_saves_nothing()
+    {
+        var service = CreateService();
+        var orderId = await PlaceAnOrderAsync(service);
+        var savesBefore = _unitOfWork.SaveCount;
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            service.ChangeStatusAsync(orderId, new ChangeOrderStatusRequest(OrderStatus.Delivered)));   // AC2
+
+        Assert.Equal(savesBefore, _unitOfWork.SaveCount);
+        Assert.Equal(OrderStatus.Placed, _orders.Items.Single().Status);
+    }
+
+    [Fact]
+    public async Task ChangeStatus_without_a_status_is_a_validation_error()
+    {
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            CreateService().ChangeStatusAsync(Guid.CreateVersion7(), new ChangeOrderStatusRequest(null)));
+    }
+
+    [Fact]
+    public async Task ChangeStatus_of_an_unknown_order_is_not_found()
+    {
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            CreateService().ChangeStatusAsync(Guid.CreateVersion7(), new ChangeOrderStatusRequest(OrderStatus.Preparing)));
+    }
+
+    [Fact]
+    public async Task Cancel_a_Placed_order()
+    {
+        var service = CreateService();
+        var orderId = await PlaceAnOrderAsync(service);
+
+        var order = await service.CancelAsync(orderId);
+
+        Assert.Equal(OrderStatus.Cancelled, order.Status);                 // US-14 AC1
+    }
+
+    [Fact]
+    public async Task Cancel_after_preparation_started_is_a_conflict_that_says_why()
+    {
+        var service = CreateService();
+        var orderId = await PlaceAnOrderAsync(service);
+        await service.ChangeStatusAsync(orderId, new ChangeOrderStatusRequest(OrderStatus.Preparing));
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => service.CancelAsync(orderId));   // AC2
+
+        Assert.Contains("Preparing", ex.Message);
+    }
+
+    [Fact]
+    public async Task Cancel_an_unknown_order_is_not_found()
+    {
+        await Assert.ThrowsAsync<NotFoundException>(() => CreateService().CancelAsync(Guid.CreateVersion7()));   // AC3
     }
 }
