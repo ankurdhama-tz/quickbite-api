@@ -168,6 +168,25 @@ public sealed class RestaurantAndMenuTests(QuickBiteApiFactory factory) : ApiTes
     }
 
     [Fact]
+    public async Task Dishes_can_be_marked_vegetarian_and_the_menu_filtered_to_them()
+    {
+        var restaurant = await CreateRestaurantAsync();
+        var paneer = await ReadAsync<DishResponse>(await PostAsync($"/api/restaurants/{restaurant.Id}/dishes",
+            new { name = "Paneer Tikka", price = 280m, category = "Starter", isVegetarian = true }), HttpStatusCode.Created);
+        var chicken = await CreateDishAsync(restaurant.Id, 320m);            // a Sprint 1 body: no flag at all
+
+        var vegetarian = await ReadAsync<PagedResult<DishResponse>>(await Client.GetAsync(
+            $"/api/restaurants/{restaurant.Id}/dishes?vegetarianOnly=true"), HttpStatusCode.OK);
+        var everything = await ReadAsync<PagedResult<DishResponse>>(await Client.GetAsync(
+            $"/api/restaurants/{restaurant.Id}/dishes"), HttpStatusCode.OK);
+
+        Assert.True(paneer.IsVegetarian);                                                     // US-15 AC1
+        Assert.False(chicken.IsVegetarian);                                                   // old clients still work
+        Assert.Equal([paneer.Id], vegetarian.Items.Select(d => d.Id));                        // AC3
+        Assert.Equal(2, everything.TotalCount);                                               // no filter, no change
+    }
+
+    [Fact]
     public async Task The_menu_of_an_unknown_restaurant_is_a_404_and_an_unknown_sort_is_a_400()
     {
         await ReadProblemAsync(await Client.GetAsync($"/api/restaurants/{Guid.NewGuid()}/dishes"), HttpStatusCode.NotFound);     // AC4

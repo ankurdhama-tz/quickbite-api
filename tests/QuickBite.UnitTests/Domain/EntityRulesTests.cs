@@ -66,10 +66,11 @@ public class EntityRulesTests
         var dish = Dish.Create(Guid.CreateVersion7(), "Dal", null, 120m, DishCategory.MainCourse);
 
         // Valid new name, invalid price: the name must not be half-applied.
-        Assert.ThrowsAny<ArgumentException>(() => dish.Update("Dal Tadka", null, 0m, DishCategory.MainCourse));
+        Assert.ThrowsAny<ArgumentException>(() => dish.Update("Dal Tadka", null, 0m, DishCategory.MainCourse, isVegetarian: true));
 
         Assert.Equal("Dal", dish.Name);
         Assert.Equal(120m, dish.Price);
+        Assert.False(dish.IsVegetarian);
     }
 
     [Fact]

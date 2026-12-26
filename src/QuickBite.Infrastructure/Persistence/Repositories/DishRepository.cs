@@ -31,6 +31,9 @@ internal sealed class DishRepository(QuickBiteDbContext db) : IDishRepository
         if (query.MaxPrice is decimal maxPrice)
             menu = menu.Where(d => d.Price <= maxPrice);
 
+        if (query.VegetarianOnly is true)         // US-15 AC3
+            menu = menu.Where(d => d.IsVegetarian);
+
         if (query.AvailableOnly is true)          // bool?: null and false both mean "show everything"
             menu = menu.Where(d => d.IsAvailable);
 

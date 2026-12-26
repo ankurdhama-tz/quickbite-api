@@ -58,7 +58,7 @@ public class OrderPlaceTests
         var tikka = DishFor(restaurant, "Paneer Tikka", 250m);
         var order = Order.Place(CustomerId, restaurant, [new(tikka.Id, 1)], [tikka], DefaultFees, Now);
 
-        tikka.Update("Paneer Tikka Deluxe", null, 400m, tikka.Category);   // US-06 AC2
+        tikka.Update("Paneer Tikka Deluxe", null, 400m, tikka.Category, tikka.IsVegetarian);   // US-06 AC2
 
         var line = Assert.Single(order.Items);
         Assert.Equal("Paneer Tikka", line.DishName);

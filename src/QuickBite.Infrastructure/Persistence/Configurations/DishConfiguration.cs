@@ -17,6 +17,7 @@ internal sealed class DishConfiguration : IEntityTypeConfiguration<Dish>
         builder.Property(d => d.Description).HasMaxLength(DomainLimits.DishDescriptionMaxLength);   // nullable
         builder.Property(d => d.Price).HasPrecision(10, 2);                                            // D1: numeric(10,2)
         builder.Property(d => d.IsAvailable).IsRequired();
+        builder.Property(d => d.IsVegetarian).IsRequired();                                           // US-15
 
         // Stored as text ("MainCourse"), not a number: readable in the database, and reordering the enum
         // can't silently change what existing rows mean.

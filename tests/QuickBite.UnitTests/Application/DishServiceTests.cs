@@ -43,6 +43,32 @@ public class DishServiceTests
     }
 
     [Fact]
+    public async Task A_dish_added_without_the_vegetarian_flag_is_not_vegetarian()
+    {
+        // US-15: a Sprint 1 client never sends the flag, and must keep working.
+        var restaurant = OpenRestaurant();
+        _restaurants.Items.Add(restaurant);
+
+        var dish = await _service.AddAsync(restaurant.Id, ValidDish);
+
+        Assert.False(dish.IsVegetarian);
+    }
+
+    [Fact]
+    public async Task A_dish_can_be_added_as_vegetarian_and_edited_back()
+    {
+        var restaurant = OpenRestaurant();
+        _restaurants.Items.Add(restaurant);
+
+        var added = await _service.AddAsync(restaurant.Id, ValidDish with { IsVegetarian = true });     // US-15 AC1
+        var edited = await _service.UpdateAsync(restaurant.Id, added.Id, ValidDish with { IsVegetarian = false });
+
+        Assert.True(added.IsVegetarian);
+        Assert.False(edited.IsVegetarian);
+        Assert.False(_dishes.Items.Single().IsVegetarian);
+    }
+
+    [Fact]
     public async Task Add_to_an_unknown_restaurant_is_not_found()
     {
         await Assert.ThrowsAsync<NotFoundException>(() => _service.AddAsync(Guid.CreateVersion7(), ValidDish));   // AC4

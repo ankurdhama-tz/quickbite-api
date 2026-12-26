@@ -34,15 +34,15 @@ internal sealed class DataSeeder(QuickBiteDbContext db, TimeProvider clock, ILog
 
         Dish[] dishes =
         [
-            WithId(Dish.Create(spiceRoute.Id, "Paneer Tikka", "Chargrilled cottage cheese with peppers", 280.00m, DishCategory.Starter), SeedIds.PaneerTikka),
-            WithId(Dish.Create(spiceRoute.Id, "Dal Makhani", "Slow-cooked black lentils with butter", 240.00m, DishCategory.MainCourse), SeedIds.DalMakhani),
-            WithId(Dish.Create(spiceRoute.Id, "Butter Naan", null, 60.00m, DishCategory.MainCourse), SeedIds.ButterNaan),
-            WithId(Dish.Create(spiceRoute.Id, "Gulab Jamun", "Two pieces, served warm", 90.00m, DishCategory.Dessert), SeedIds.GulabJamun),
-            WithId(Dish.Create(spiceRoute.Id, "Sweet Lassi", null, 80.00m, DishCategory.Beverage), SeedIds.SweetLassi),
+            WithId(Dish.Create(spiceRoute.Id, "Paneer Tikka", "Chargrilled cottage cheese with peppers", 280.00m, DishCategory.Starter, isVegetarian: true), SeedIds.PaneerTikka),
+            WithId(Dish.Create(spiceRoute.Id, "Dal Makhani", "Slow-cooked black lentils with butter", 240.00m, DishCategory.MainCourse, isVegetarian: true), SeedIds.DalMakhani),
+            WithId(Dish.Create(spiceRoute.Id, "Butter Naan", null, 60.00m, DishCategory.MainCourse, isVegetarian: true), SeedIds.ButterNaan),
+            WithId(Dish.Create(spiceRoute.Id, "Gulab Jamun", "Two pieces, served warm", 90.00m, DishCategory.Dessert, isVegetarian: true), SeedIds.GulabJamun),
+            WithId(Dish.Create(spiceRoute.Id, "Sweet Lassi", null, 80.00m, DishCategory.Beverage, isVegetarian: true), SeedIds.SweetLassi),
 
-            WithId(Dish.Create(dosaCorner.Id, "Masala Dosa", "Crisp dosa with potato filling", 150.00m, DishCategory.MainCourse), SeedIds.MasalaDosa),
-            WithId(Dish.Create(dosaCorner.Id, "Medu Vada", "Two vadas with sambar and chutney", 90.00m, DishCategory.Starter), SeedIds.MeduVada),
-            WithId(Dish.Create(dosaCorner.Id, "Filter Coffee", null, 40.00m, DishCategory.Beverage), SeedIds.FilterCoffee),
+            WithId(Dish.Create(dosaCorner.Id, "Masala Dosa", "Crisp dosa with potato filling", 150.00m, DishCategory.MainCourse, isVegetarian: true), SeedIds.MasalaDosa),
+            WithId(Dish.Create(dosaCorner.Id, "Medu Vada", "Two vadas with sambar and chutney", 90.00m, DishCategory.Starter, isVegetarian: true), SeedIds.MeduVada),
+            WithId(Dish.Create(dosaCorner.Id, "Filter Coffee", null, 40.00m, DishCategory.Beverage, isVegetarian: true), SeedIds.FilterCoffee),
 
             WithId(Dish.Create(nightOwl.Id, "Club Sandwich", null, 220.00m, DishCategory.MainCourse), SeedIds.ClubSandwich)
         ];

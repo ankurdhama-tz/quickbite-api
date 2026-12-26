@@ -32,7 +32,8 @@ internal sealed class DishService(
         await saveValidator.ValidateAndThrowAsync(request, cancellationToken);
         await EnsureRestaurantExistsAsync(restaurantId, cancellationToken);                   // US-05 AC4
 
-        var dish = Dish.Create(restaurantId, request.Name!, request.Description, request.Price!.Value, request.Category!.Value);
+        var dish = Dish.Create(restaurantId, request.Name!, request.Description, request.Price!.Value, request.Category!.Value,
+            request.IsVegetarian ?? false);                                                   // US-15 AC1
         dishes.Add(dish);                                                                     // available by default (AC3)
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
@@ -49,7 +50,8 @@ internal sealed class DishService(
         var dish = await LoadDishAsync(restaurantId, dishId, cancellationToken);
 
         // Orders keep their own snapshot of name and price (D2), so this cannot change a placed order (AC2).
-        dish.Update(request.Name!, request.Description, request.Price!.Value, request.Category!.Value);
+        dish.Update(request.Name!, request.Description, request.Price!.Value, request.Category!.Value,
+            request.IsVegetarian ?? false);                                                   // US-15 AC1
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation("Dish {DishId} updated", dish.Id);
