@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using QuickBite.Infrastructure.Persistence;
+using QuickBite.Infrastructure.Persistence.Seeding;
 
 namespace QuickBite.Infrastructure;
 
@@ -15,6 +16,7 @@ public static class DependencyInjection
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
         services.AddDbContext<QuickBiteDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddScoped<DataSeeder>();
 
         return services;
     }
