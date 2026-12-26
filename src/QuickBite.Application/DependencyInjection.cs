@@ -1,5 +1,6 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
+using QuickBite.Application.Dishes;
 using QuickBite.Application.Restaurants;
 
 namespace QuickBite.Application;
@@ -14,6 +15,7 @@ public static class DependencyInjection
 
         // Scoped = one instance per HTTP request, the same lifetime as the DbContext the repositories use.
         services.AddScoped<IRestaurantService, RestaurantService>();
+        services.AddScoped<IDishService, DishService>();
 
         return services;
     }

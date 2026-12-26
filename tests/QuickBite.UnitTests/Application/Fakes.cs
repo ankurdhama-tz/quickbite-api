@@ -47,6 +47,17 @@ internal sealed class InMemoryDishRepository : IDishRepository
 {
     public List<Dish> Items { get; } = [];
 
+    public Task<Dish?> GetByIdAsync(Guid dishId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Items.FirstOrDefault(d => d.Id == dishId));
+
+    public void Add(Dish dish) => Items.Add(dish);
+
+    public Task<PagedResult<Dish>> ListMenuAsync(Guid restaurantId, MenuQuery query, CancellationToken cancellationToken = default)
+    {
+        var menu = Items.Where(d => d.RestaurantId == restaurantId).ToList();
+        return Task.FromResult(new PagedResult<Dish>(menu, query.Page, query.PageSize, menu.Count));
+    }
+
     public Task<int> CountAvailableAsync(Guid restaurantId, CancellationToken cancellationToken = default) =>
         Task.FromResult(Items.Count(d => d.RestaurantId == restaurantId && d.IsAvailable));
 }

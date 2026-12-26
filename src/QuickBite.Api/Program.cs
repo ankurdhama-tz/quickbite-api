@@ -23,7 +23,13 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 // Enums travel as text in JSON ("MainCourse", not 2): readable, and reordering the enum can't break clients.
 builder.Services.AddControllers()
-    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    .AddJsonOptions(o =>
+    {
+        o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        // Unreadable JSON (e.g. "category": "Pizza") still gets a 400, but without the raw parser message,
+        // which names our internal C# types.
+        o.AllowInputFormatterExceptionMessages = false;
+    });
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
