@@ -1,3 +1,4 @@
+using QuickBite.Api.ErrorHandling;
 using QuickBite.Infrastructure;
 using QuickBite.Infrastructure.Persistence;
 
@@ -13,11 +14,20 @@ builder.Services.AddInfrastructure(connectionString);
 // One clock for the whole app (D11). Code asks for TimeProvider; tests can swap in a fake one.
 builder.Services.AddSingleton(TimeProvider.System);
 
+// Errors: every failure becomes RFC 9457 ProblemDetails JSON, from one handler (no try/catch in controllers).
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+
 builder.Services.AddControllers();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+
+// First in the pipeline, so it catches exceptions thrown by everything after it.
+app.UseExceptionHandler();
+// Empty error responses (e.g. 404 for an unknown URL, 405 wrong verb) also get a ProblemDetails body.
+app.UseStatusCodePages();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

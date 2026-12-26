@@ -19,4 +19,9 @@
     <ProjectReference Include="..\QuickBite.Infrastructure\QuickBite.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Lets the unit tests reach internal classes such as GlobalExceptionHandler. -->
+    <InternalsVisibleTo Include="QuickBite.UnitTests" />
+  </ItemGroup>
+
 </Project>
