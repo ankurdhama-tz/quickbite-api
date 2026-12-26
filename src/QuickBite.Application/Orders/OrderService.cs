@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using QuickBite.Application.Common.Paging;
 using QuickBite.Application.Common.Persistence;
 using QuickBite.Application.Customers;
 using QuickBite.Application.Dishes;
@@ -14,6 +15,7 @@ public interface IOrderService
 {
     Task<OrderDetailsResponse> PlaceAsync(PlaceOrderRequest request, CancellationToken cancellationToken = default);
     Task<OrderDetailsResponse> GetAsync(Guid orderId, CancellationToken cancellationToken = default);
+    Task<PagedResult<OrderSummaryResponse>> ListForCustomerAsync(Guid customerId, OrderHistoryQuery query, CancellationToken cancellationToken = default);
 }
 
 /// <summary>The order use cases. The rules themselves live in the Order entity; this class gathers what it needs.</summary>
@@ -24,6 +26,7 @@ internal sealed class OrderService(
     IDishRepository dishes,
     IUnitOfWork unitOfWork,
     IValidator<PlaceOrderRequest> placeValidator,
+    IValidator<OrderHistoryQuery> historyValidator,
     IOptionsSnapshot<DeliveryFeeOptions> deliveryFees,
     TimeProvider clock,
     ILogger<OrderService> logger) : IOrderService
@@ -64,4 +67,18 @@ internal sealed class OrderService(
     public async Task<OrderDetailsResponse> GetAsync(Guid orderId, CancellationToken cancellationToken = default) =>
         await orders.GetDetailsAsync(orderId, cancellationToken)
             ?? throw new NotFoundException($"Order {orderId} was not found.");                  // US-11 AC2
+
+    /// <summary>US-12: newest first, optionally filtered by status, paged.</summary>
+    public async Task<PagedResult<OrderSummaryResponse>> ListForCustomerAsync(
+        Guid customerId, OrderHistoryQuery query, CancellationToken cancellationToken = default)
+    {
+        await historyValidator.ValidateAndThrowAsync(query, cancellationToken);
+
+        // AC4: an unknown customer is a 404, but a known customer with no orders gets an empty page (200).
+        // Without this check both cases would look the same: an empty list.
+        if (!await customers.ExistsAsync(customerId, cancellationToken))
+            throw new NotFoundException($"Customer {customerId} was not found.");
+
+        return await orders.ListForCustomerAsync(customerId, query, cancellationToken);
+    }
 }

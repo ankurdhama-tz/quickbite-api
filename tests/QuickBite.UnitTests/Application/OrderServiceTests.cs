@@ -31,6 +31,7 @@ public class OrderServiceTests
     private OrderService CreateService(decimal fee = 40m, decimal threshold = 500m) => new(
         _orders, _customers, _restaurants, _dishes, _unitOfWork,
         new PlaceOrderRequestValidator(),
+        new OrderHistoryQueryValidator(),
         new FakeOptionsSnapshot<DeliveryFeeOptions>(new DeliveryFeeOptions { Fee = fee, FreeDeliveryThreshold = threshold }),
         new FixedTimeProvider(Now),
         NullLogger<OrderService>.Instance);
@@ -163,5 +164,46 @@ public class OrderServiceTests
             CreateService().PlaceAsync(new PlaceOrderRequest(_customer.Id, _restaurant.Id, Lines(0))));
 
         Assert.Equal(0, _dishes.GetManyCalls);
+    }
+
+    // ---------- History (US-12) ----------
+
+    [Fact]
+    public async Task History_of_a_customer_with_no_orders_is_an_empty_page()
+    {
+        var page = await CreateService().ListForCustomerAsync(_customer.Id, new OrderHistoryQuery());   // AC4
+
+        Assert.Empty(page.Items);
+        Assert.Equal(0, page.TotalCount);
+    }
+
+    [Fact]
+    public async Task History_of_an_unknown_customer_is_not_found()
+    {
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            CreateService().ListForCustomerAsync(Guid.CreateVersion7(), new OrderHistoryQuery()));      // AC4
+    }
+
+    [Fact]
+    public async Task History_rows_carry_the_summary_fields()
+    {
+        var dish = DishFor(_restaurant, "Dal", 120m);
+        _dishes.Items.Add(dish);
+        var service = CreateService();
+        await service.PlaceAsync(RequestFor((dish.Id, 2)));
+
+        var row = Assert.Single((await service.ListForCustomerAsync(_customer.Id, new OrderHistoryQuery())).Items);
+
+        Assert.Equal("Spice Route", row.RestaurantName);                    // AC3
+        Assert.Equal(1, row.DishCount);
+        Assert.Equal(280m, row.Total);                                      // 240 + 40 delivery
+        Assert.Equal(OrderStatus.Placed, row.Status);
+    }
+
+    [Fact]
+    public async Task History_with_an_unknown_status_value_is_a_validation_error()
+    {
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            CreateService().ListForCustomerAsync(_customer.Id, new OrderHistoryQuery { Status = (OrderStatus)99 }));
     }
 }
