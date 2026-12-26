@@ -28,11 +28,14 @@ public class OrderServiceTests
         _customers.Items.Add(_customer);
     }
 
+    private static readonly CancelOrderRequest Reason = new("Ordered by mistake");
+
     private OrderService CreateService(decimal fee = 40m, decimal threshold = 500m) => new(
         _orders, _customers, _restaurants, _dishes, _unitOfWork,
         new PlaceOrderRequestValidator(),
         new OrderHistoryQueryValidator(),
         new ChangeOrderStatusRequestValidator(),
+        new CancelOrderRequestValidator(),
         new FakeOptionsSnapshot<DeliveryFeeOptions>(new DeliveryFeeOptions { Fee = fee, FreeDeliveryThreshold = threshold }),
         new FixedTimeProvider(Now),
         NullLogger<OrderService>.Instance);
@@ -264,9 +267,47 @@ public class OrderServiceTests
         var service = CreateService();
         var orderId = await PlaceAnOrderAsync(service);
 
-        var order = await service.CancelAsync(orderId);
+        var order = await service.CancelAsync(orderId, Reason);
 
         Assert.Equal(OrderStatus.Cancelled, order.Status);                 // US-14 AC1
+        Assert.Equal("Ordered by mistake", order.CancellationReason);      // US-16 AC1 + AC3
+        Assert.Equal(Now, order.CancelledAt);                              // AC2, from the injected clock
+        Assert.Equal(2, _unitOfWork.SaveCount);                            // one save for placing, one for cancelling
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Cancel_without_a_reason_is_a_validation_error_and_nothing_is_saved(string? reason)
+    {
+        var service = CreateService();
+        var orderId = await PlaceAnOrderAsync(service);
+        var savesBefore = _unitOfWork.SaveCount;
+
+        var ex = await Assert.ThrowsAsync<ValidationException>(() => service.CancelAsync(orderId, new CancelOrderRequest(reason)));
+
+        Assert.Contains(ex.Errors, e => e.PropertyName == nameof(CancelOrderRequest.Reason));
+        Assert.Equal(savesBefore, _unitOfWork.SaveCount);
+        Assert.Equal(OrderStatus.Placed, _orders.Items.Single().Status);
+    }
+
+    [Fact]
+    public async Task Cancel_with_a_reason_over_250_characters_is_a_validation_error()
+    {
+        var service = CreateService();
+        var orderId = await PlaceAnOrderAsync(service);
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            service.CancelAsync(orderId, new CancelOrderRequest(new string('x', 251))));
+    }
+
+    [Fact]
+    public async Task An_invalid_reason_is_a_400_even_for_an_unknown_order()
+    {
+        // Validation runs before the database is touched, as for every other request.
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            CreateService().CancelAsync(Guid.CreateVersion7(), new CancelOrderRequest(null)));
     }
 
     [Fact]
@@ -276,7 +317,7 @@ public class OrderServiceTests
         var orderId = await PlaceAnOrderAsync(service);
         await service.ChangeStatusAsync(orderId, new ChangeOrderStatusRequest(OrderStatus.Preparing));
 
-        var ex = await Assert.ThrowsAsync<ConflictException>(() => service.CancelAsync(orderId));   // AC2
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => service.CancelAsync(orderId, Reason));   // AC2
 
         Assert.Contains("Preparing", ex.Message);
     }
@@ -284,6 +325,6 @@ public class OrderServiceTests
     [Fact]
     public async Task Cancel_an_unknown_order_is_not_found()
     {
-        await Assert.ThrowsAsync<NotFoundException>(() => CreateService().CancelAsync(Guid.CreateVersion7()));   // AC3
+        await Assert.ThrowsAsync<NotFoundException>(() => CreateService().CancelAsync(Guid.CreateVersion7(), Reason));   // AC3
     }
 }

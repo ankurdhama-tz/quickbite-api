@@ -25,6 +25,11 @@ public class Order : Entity
     public DateTimeOffset PlacedAt { get; private set; }
     public DateTimeOffset LastStatusChangedAt { get; private set; }
 
+    // US-16 (Sprint 2). Null for every order that was never cancelled, and for orders cancelled before the
+    // upgrade (AC4): we never invent a reason or a time we don't know.
+    public string? CancellationReason { get; private set; }
+    public DateTimeOffset? CancelledAt { get; private set; }
+
     private Order()
     {
     }
@@ -118,14 +123,21 @@ public class Order : Entity
         LastStatusChangedAt = now;     // AC4
     }
 
-    /// <summary>Customer cancels (US-14). Allowed only while the order is Placed.</summary>
-    public void Cancel(DateTimeOffset now)
+    /// <summary>
+    /// Customer cancels (US-14), giving a reason (US-16). Allowed only while the order is Placed.
+    /// The validator already turned a missing or too-long reason into a 400; the Guard here is the last line of defence.
+    /// </summary>
+    public void Cancel(string reason, DateTimeOffset now)
     {
+        var cleanReason = Guard.RequiredText(reason, DomainLimits.CancellationReasonMaxLength, nameof(reason));
+
         if (Status != OrderStatus.Placed)
             throw new ConflictException(
                 $"The order is {Status} and can no longer be cancelled. Orders can only be cancelled while they are Placed.");
 
         Status = OrderStatus.Cancelled;
+        CancellationReason = cleanReason;      // US-16 AC1
+        CancelledAt = now;                     // AC2
         LastStatusChangedAt = now;
     }
 

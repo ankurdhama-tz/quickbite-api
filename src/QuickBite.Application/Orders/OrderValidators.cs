@@ -1,5 +1,6 @@
 using FluentValidation;
 using QuickBite.Application.Common.Paging;
+using QuickBite.Application.Common.Validation;
 using QuickBite.Domain.Common;
 
 namespace QuickBite.Application.Orders;
@@ -8,6 +9,15 @@ namespace QuickBite.Application.Orders;
 /// Everything about an order that can be judged from the request alone (D5 → 400). Whether the restaurant is open
 /// or the dishes are available needs the database, so Order.Place decides that (→ 422).
 /// </summary>
+/// <summary>US-16 AC1: a reason is required, at most 250 characters (counted after trimming).</summary>
+internal sealed class CancelOrderRequestValidator : AbstractValidator<CancelOrderRequest>
+{
+    public CancelOrderRequestValidator()
+    {
+        RuleFor(c => c.Reason).RequiredText(DomainLimits.CancellationReasonMaxLength);
+    }
+}
+
 internal sealed class PlaceOrderRequestValidator : AbstractValidator<PlaceOrderRequest>
 {
     public PlaceOrderRequestValidator()

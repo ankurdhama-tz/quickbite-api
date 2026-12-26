@@ -190,7 +190,7 @@ public sealed class CustomerAndOrderTests(QuickBiteApiFactory factory) : ApiTest
         var customer = await CreateCustomerAsync();
         var older = await PlaceAsync(customer.Id, restaurant.Id, (dish.Id, 1));
         var newer = await PlaceAsync(customer.Id, restaurant.Id, (dish.Id, 2));
-        await ReadAsync<OrderDetailsResponse>(await PostAsync($"/api/orders/{older.Id}/cancel", null), HttpStatusCode.OK);
+        await ReadAsync<OrderDetailsResponse>(await PostAsync($"/api/orders/{older.Id}/cancel", Reason), HttpStatusCode.OK);
 
         var all = await ReadAsync<PagedResult<OrderSummaryResponse>>(
             await Client.GetAsync($"/api/customers/{customer.Id}/orders"), HttpStatusCode.OK);
@@ -221,7 +221,7 @@ public sealed class CustomerAndOrderTests(QuickBiteApiFactory factory) : ApiTest
 
         var skip = await ReadProblemAsync(await PatchAsync($"{url}/status", new { status = "Delivered" }), HttpStatusCode.Conflict);   // AC2
         var preparing = await ReadAsync<OrderDetailsResponse>(await PatchAsync($"{url}/status", new { status = "Preparing" }), HttpStatusCode.OK);
-        var lateCancel = await ReadProblemAsync(await PostAsync($"{url}/cancel", null), HttpStatusCode.Conflict);   // US-14 AC2
+        var lateCancel = await ReadProblemAsync(await PostAsync($"{url}/cancel", Reason), HttpStatusCode.Conflict);   // US-14 AC2
         await ReadAsync<OrderDetailsResponse>(await PatchAsync($"{url}/status", new { status = "OutForDelivery" }), HttpStatusCode.OK);
         var delivered = await ReadAsync<OrderDetailsResponse>(await PatchAsync($"{url}/status", new { status = "Delivered" }), HttpStatusCode.OK);
         await ReadProblemAsync(await PatchAsync($"{url}/status", new { status = "Preparing" }), HttpStatusCode.Conflict);   // AC3: final
@@ -232,6 +232,8 @@ public sealed class CustomerAndOrderTests(QuickBiteApiFactory factory) : ApiTest
         Assert.Equal(OrderStatus.Delivered, delivered.Status);
     }
 
+    private static readonly object Reason = new { reason = "Ordered by mistake" };
+
     [Fact]
     public async Task A_Placed_order_can_be_cancelled_once_and_an_unknown_order_is_a_404()
     {
@@ -240,10 +242,66 @@ public sealed class CustomerAndOrderTests(QuickBiteApiFactory factory) : ApiTest
         var customer = await CreateCustomerAsync();
         var order = await PlaceAsync(customer.Id, restaurant.Id, (dish.Id, 1));
 
-        var cancelled = await ReadAsync<OrderDetailsResponse>(await PostAsync($"/api/orders/{order.Id}/cancel", null), HttpStatusCode.OK);
+        var cancelled = await ReadAsync<OrderDetailsResponse>(await PostAsync($"/api/orders/{order.Id}/cancel", Reason), HttpStatusCode.OK);
 
         Assert.Equal(OrderStatus.Cancelled, cancelled.Status);                                 // US-14 AC1
-        await ReadProblemAsync(await PostAsync($"/api/orders/{order.Id}/cancel", null), HttpStatusCode.Conflict);
-        await ReadProblemAsync(await PostAsync($"/api/orders/{Guid.NewGuid()}/cancel", null), HttpStatusCode.NotFound);   // AC3
+        await ReadProblemAsync(await PostAsync($"/api/orders/{order.Id}/cancel", Reason), HttpStatusCode.Conflict);
+        await ReadProblemAsync(await PostAsync($"/api/orders/{Guid.NewGuid()}/cancel", Reason), HttpStatusCode.NotFound);   // AC3
+    }
+
+    [Fact]
+    public async Task The_cancellation_reason_and_time_are_stored_and_shown_on_the_order()
+    {
+        var restaurant = await CreateRestaurantAsync();
+        var dish = await CreateDishAsync(restaurant.Id, 100m);
+        var customer = await CreateCustomerAsync();
+        var order = await PlaceAsync(customer.Id, restaurant.Id, (dish.Id, 1));
+
+        var cancelled = await ReadAsync<OrderDetailsResponse>(
+            await PostAsync($"/api/orders/{order.Id}/cancel", new { reason = "  Restaurant is taking too long  " }), HttpStatusCode.OK);
+        var fetched = await ReadAsync<OrderDetailsResponse>(await Client.GetAsync($"/api/orders/{order.Id}"), HttpStatusCode.OK);
+
+        Assert.Equal("Restaurant is taking too long", fetched.CancellationReason);            // US-16 AC1 + AC3 (trimmed)
+        Assert.NotNull(fetched.CancelledAt);                                                  // AC2
+        Assert.Equal(cancelled.CancelledAt, fetched.CancelledAt);
+        Assert.Equal(fetched.LastStatusChangedAt, fetched.CancelledAt);
+        Assert.Null(order.CancellationReason);                                                // never cancelled: nothing shown
+        Assert.Null(order.CancelledAt);
+    }
+
+    [Fact]
+    public async Task Cancelling_without_a_usable_reason_is_a_400_and_the_order_stays_Placed()
+    {
+        var restaurant = await CreateRestaurantAsync();
+        var dish = await CreateDishAsync(restaurant.Id, 100m);
+        var customer = await CreateCustomerAsync();
+        var order = await PlaceAsync(customer.Id, restaurant.Id, (dish.Id, 1));
+        var url = $"/api/orders/{order.Id}/cancel";
+
+        var noBody = await ReadProblemAsync(await Client.PostAsync(url, content: null), HttpStatusCode.BadRequest);   // a Sprint 1 client
+        var blank = await ReadProblemAsync(await PostAsync(url, new { reason = "   " }), HttpStatusCode.BadRequest);
+        var tooLong = await ReadProblemAsync(await PostAsync(url, new { reason = new string('x', 251) }), HttpStatusCode.BadRequest);
+        var stillPlaced = await ReadAsync<OrderDetailsResponse>(await Client.GetAsync($"/api/orders/{order.Id}"), HttpStatusCode.OK);
+
+        Assert.True(noBody.GetProperty("errors").TryGetProperty("reason", out _));            // US-16 AC1, our usual 400 shape
+        Assert.True(blank.GetProperty("errors").TryGetProperty("reason", out _));
+        Assert.True(tooLong.GetProperty("errors").TryGetProperty("reason", out _));
+        Assert.Equal(OrderStatus.Placed, stillPlaced.Status);
+        Assert.Null(stillPlaced.CancellationReason);
+    }
+
+    [Fact]
+    public async Task A_reason_of_exactly_250_characters_is_accepted()
+    {
+        var restaurant = await CreateRestaurantAsync();
+        var dish = await CreateDishAsync(restaurant.Id, 100m);
+        var customer = await CreateCustomerAsync();
+        var order = await PlaceAsync(customer.Id, restaurant.Id, (dish.Id, 1));
+        var reason = new string('x', 250);
+
+        var cancelled = await ReadAsync<OrderDetailsResponse>(
+            await PostAsync($"/api/orders/{order.Id}/cancel", new { reason }), HttpStatusCode.OK);
+
+        Assert.Equal(reason, cancelled.CancellationReason);                                   // the column holds the full limit
     }
 }

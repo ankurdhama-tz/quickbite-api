@@ -37,7 +37,9 @@ internal sealed class OrderRepository(QuickBiteDbContext db) : IOrderRepository
                     .ToList(),
                 o.Subtotal,
                 o.DeliveryFee,
-                o.Total);
+                o.Total,
+                o.CancellationReason,
+                o.CancelledAt);
 
         return details.FirstOrDefaultAsync(cancellationToken);
     }

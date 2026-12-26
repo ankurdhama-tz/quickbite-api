@@ -22,7 +22,7 @@ public class OrderStatusTests
         var order = NewPlacedOrder();
         if (status == OrderStatus.Cancelled)
         {
-            order.Cancel(Now);
+            order.Cancel("Ordered by mistake", Now);
             return order;
         }
 
@@ -98,10 +98,45 @@ public class OrderStatusTests
     {
         var order = NewPlacedOrder();
 
-        order.Cancel(Later);
+        order.Cancel("  Changed my mind  ", Later);
 
         Assert.Equal(OrderStatus.Cancelled, order.Status);              // US-14 AC1
         Assert.Equal(Later, order.LastStatusChangedAt);
+        Assert.Equal("Changed my mind", order.CancellationReason);      // US-16 AC1 (trimmed)
+        Assert.Equal(Later, order.CancelledAt);                         // AC2
+    }
+
+    [Fact]
+    public void A_new_order_has_no_cancellation_details()
+    {
+        var order = NewPlacedOrder();
+
+        Assert.Null(order.CancellationReason);
+        Assert.Null(order.CancelledAt);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    public void Cancelling_without_a_reason_is_a_programming_error_and_changes_nothing(string? reason)
+    {
+        var order = NewPlacedOrder();
+
+        Assert.Throws<ArgumentException>(() => order.Cancel(reason!, Later));
+
+        Assert.Equal(OrderStatus.Placed, order.Status);
+        Assert.Null(order.CancelledAt);
+    }
+
+    [Fact]
+    public void A_reason_longer_than_250_characters_is_refused()
+    {
+        var order = NewPlacedOrder();
+
+        Assert.Throws<ArgumentException>(() => order.Cancel(new string('x', 251), Later));
+        order.Cancel(new string('x', 250), Later);                     // exactly at the limit is fine
+
+        Assert.Equal(250, order.CancellationReason!.Length);
     }
 
     [Theory]
@@ -113,7 +148,7 @@ public class OrderStatusTests
     {
         var order = OrderIn(current);
 
-        var ex = Assert.Throws<ConflictException>(() => order.Cancel(Later));
+        var ex = Assert.Throws<ConflictException>(() => order.Cancel("Too late?", Later));
 
         Assert.Contains(current.ToString(), ex.Message);                // US-14 AC2
         Assert.Equal(current, order.Status);

@@ -121,7 +121,7 @@ internal sealed class InMemoryOrderRepository(InMemoryRestaurantRepository resta
             order.Id, order.Status, order.RestaurantId, restaurantName, order.CustomerId, customerName,
             order.PlacedAt, order.LastStatusChangedAt,
             order.Items.Select(i => new OrderItemResponse(i.DishId, i.DishName, i.UnitPrice, i.Quantity, i.LineTotal)).ToList(),
-            order.Subtotal, order.DeliveryFee, order.Total));
+            order.Subtotal, order.DeliveryFee, order.Total, order.CancellationReason, order.CancelledAt));
     }
 
     public Task<PagedResult<OrderSummaryResponse>> ListForCustomerAsync(

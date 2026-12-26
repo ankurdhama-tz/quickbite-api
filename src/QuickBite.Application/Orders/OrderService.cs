@@ -17,7 +17,7 @@ public interface IOrderService
     Task<OrderDetailsResponse> GetAsync(Guid orderId, CancellationToken cancellationToken = default);
     Task<PagedResult<OrderSummaryResponse>> ListForCustomerAsync(Guid customerId, OrderHistoryQuery query, CancellationToken cancellationToken = default);
     Task<OrderDetailsResponse> ChangeStatusAsync(Guid orderId, ChangeOrderStatusRequest request, CancellationToken cancellationToken = default);
-    Task<OrderDetailsResponse> CancelAsync(Guid orderId, CancellationToken cancellationToken = default);
+    Task<OrderDetailsResponse> CancelAsync(Guid orderId, CancelOrderRequest request, CancellationToken cancellationToken = default);
 }
 
 /// <summary>The order use cases. The rules themselves live in the Order entity; this class gathers what it needs.</summary>
@@ -30,6 +30,7 @@ internal sealed class OrderService(
     IValidator<PlaceOrderRequest> placeValidator,
     IValidator<OrderHistoryQuery> historyValidator,
     IValidator<ChangeOrderStatusRequest> statusValidator,
+    IValidator<CancelOrderRequest> cancelValidator,
     IOptionsSnapshot<DeliveryFeeOptions> deliveryFees,
     TimeProvider clock,
     ILogger<OrderService> logger) : IOrderService
@@ -104,13 +105,17 @@ internal sealed class OrderService(
         return await GetAsync(order.Id, cancellationToken);
     }
 
-    /// <summary>US-14: the customer cancels. Only while Placed; otherwise Order.Cancel throws a 409 saying why.</summary>
-    public async Task<OrderDetailsResponse> CancelAsync(Guid orderId, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// US-14 + US-16: the customer cancels with a reason. Only while Placed; otherwise Order.Cancel throws a 409 saying why.
+    /// </summary>
+    public async Task<OrderDetailsResponse> CancelAsync(
+        Guid orderId, CancelOrderRequest request, CancellationToken cancellationToken = default)
     {
-        var order = await LoadForUpdateAsync(orderId, cancellationToken);                       // 404 (AC3)
+        await cancelValidator.ValidateAndThrowAsync(request, cancellationToken);                // 400 (US-16 AC1)
+        var order = await LoadForUpdateAsync(orderId, cancellationToken);                       // 404 (US-14 AC3)
         var previous = order.Status;
 
-        order.Cancel(clock.GetUtcNow());                                                        // 409 (AC2)
+        order.Cancel(request.Reason!, clock.GetUtcNow());                                       // 409 (US-14 AC2)
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         LogStatusChanged(order.Id, previous, order.Status);

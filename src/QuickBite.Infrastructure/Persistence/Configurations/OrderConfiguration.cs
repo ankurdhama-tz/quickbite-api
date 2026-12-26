@@ -22,6 +22,10 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.PlacedAt).IsRequired();
         builder.Property(o => o.LastStatusChangedAt).IsRequired();
 
+        // US-16: both nullable. Orders cancelled before Sprint 2 (and all other orders) have neither.
+        builder.Property(o => o.CancellationReason).HasMaxLength(DomainLimits.CancellationReasonMaxLength);
+        builder.Property(o => o.CancelledAt);
+
         // D3: history is permanent. Deleting a customer or restaurant that has orders is refused by the database.
         builder.HasOne<Customer>().WithMany().HasForeignKey(o => o.CustomerId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Restaurant>().WithMany().HasForeignKey(o => o.RestaurantId).OnDelete(DeleteBehavior.Restrict);

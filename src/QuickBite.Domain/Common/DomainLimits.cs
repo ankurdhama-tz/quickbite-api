@@ -26,4 +26,7 @@ public static class DomainLimits
     public const int MaxDishesPerOrder = 20;
     public const int MinQuantity = 1;
     public const int MaxQuantity = 10;
+
+    // Cancellation (US-16, Sprint 2)
+    public const int CancellationReasonMaxLength = 250;
 }

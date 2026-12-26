@@ -13,6 +13,9 @@ public sealed record OrderLineRequest(Guid? DishId, int? Quantity);
 /// <summary>US-13. Body: { "status": "Preparing" }.</summary>
 public sealed record ChangeOrderStatusRequest(OrderStatus? Status);
 
+/// <summary>US-16. Body: { "reason": "Ordered by mistake" }. Nullable so that a missing reason is our own 400.</summary>
+public sealed record CancelOrderRequest(string? Reason);
+
 /// <summary>US-12 query string: ?status=Placed&amp;page=1&amp;pageSize=20 (always newest first).</summary>
 public sealed record OrderHistoryQuery : IPagedQuery
 {
@@ -36,7 +39,9 @@ public sealed record OrderDetailsResponse(
     IReadOnlyList<OrderItemResponse> Items,
     decimal Subtotal,
     decimal DeliveryFee,
-    decimal Total);
+    decimal Total,
+    string? CancellationReason,             // US-16 AC3: null unless cancelled with a reason
+    DateTimeOffset? CancelledAt);
 
 public sealed record OrderItemResponse(Guid DishId, string DishName, decimal UnitPrice, int Quantity, decimal LineTotal);
 
@@ -56,5 +61,5 @@ internal static class OrderMappings
     public static OrderDetailsResponse ToDetailsResponse(this Order o, string restaurantName, string customerName) =>
         new(o.Id, o.Status, o.RestaurantId, restaurantName, o.CustomerId, customerName, o.PlacedAt, o.LastStatusChangedAt,
             o.Items.Select(i => new OrderItemResponse(i.DishId, i.DishName, i.UnitPrice, i.Quantity, i.LineTotal)).ToList(),
-            o.Subtotal, o.DeliveryFee, o.Total);
+            o.Subtotal, o.DeliveryFee, o.Total, o.CancellationReason, o.CancelledAt);
 }
