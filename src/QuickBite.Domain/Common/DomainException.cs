@@ -9,4 +9,9 @@ public abstract class DomainException : Exception
     protected DomainException(string message) : base(message)
     {
     }
+
+    // Keeps the original error (e.g. the database's unique violation) for the logs, while the message stays friendly.
+    protected DomainException(string message, Exception innerException) : base(message, innerException)
+    {
+    }
 }

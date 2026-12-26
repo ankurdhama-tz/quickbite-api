@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using QuickBite.Application.Common.Persistence;
 using QuickBite.Domain.Common;
 using QuickBite.Domain.Customers;
@@ -35,4 +36,28 @@ public class QuickBiteDbContext(DbContextOptions<QuickBiteDbContext> options) : 
                 .ValueGeneratedNever();
         }
     }
+
+    /// <summary>
+    /// Every save goes through here (SaveChangesAsync(token) calls this overload). A unique-index violation from
+    /// PostgreSQL becomes a ConflictException (409), so the race "two sign-ups with the same email at the same
+    /// moment" ends with a clean 409 for the loser instead of a 500 (D6, layer 2).
+    /// </summary>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg)
+        {
+            throw new ConflictException(UniqueViolationMessage(pg.ConstraintName), ex);
+        }
+    }
+
+    // Index names come from the entity configurations (EF names them IX_<Table>_<Column>).
+    private static string UniqueViolationMessage(string? constraintName) => constraintName switch
+    {
+        "IX_Customers_Email" => "A customer with this email is already registered.",
+        _ => "A record with the same unique value already exists."
+    };
 }

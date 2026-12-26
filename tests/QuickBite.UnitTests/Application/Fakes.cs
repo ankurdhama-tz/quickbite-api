@@ -1,7 +1,9 @@
 using QuickBite.Application.Common.Paging;
 using QuickBite.Application.Common.Persistence;
+using QuickBite.Application.Customers;
 using QuickBite.Application.Dishes;
 using QuickBite.Application.Restaurants;
+using QuickBite.Domain.Customers;
 using QuickBite.Domain.Dishes;
 using QuickBite.Domain.Restaurants;
 
@@ -60,4 +62,20 @@ internal sealed class InMemoryDishRepository : IDishRepository
 
     public Task<int> CountAvailableAsync(Guid restaurantId, CancellationToken cancellationToken = default) =>
         Task.FromResult(Items.Count(d => d.RestaurantId == restaurantId && d.IsAvailable));
+}
+
+internal sealed class InMemoryCustomerRepository : ICustomerRepository
+{
+    public List<Customer> Items { get; } = [];
+
+    public Task<Customer?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Items.FirstOrDefault(c => c.Id == id));
+
+    public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Items.Any(c => c.Id == id));
+
+    public Task<bool> EmailExistsAsync(string normalizedEmail, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Items.Any(c => c.Email == normalizedEmail));
+
+    public void Add(Customer customer) => Items.Add(customer);
 }

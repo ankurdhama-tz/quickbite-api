@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using QuickBite.Application.Common.Persistence;
+using QuickBite.Application.Customers;
 using QuickBite.Application.Dishes;
 using QuickBite.Application.Restaurants;
 using QuickBite.Infrastructure.Persistence;
@@ -24,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<QuickBiteDbContext>());
         services.AddScoped<IRestaurantRepository, RestaurantRepository>();
         services.AddScoped<IDishRepository, DishRepository>();
+        services.AddScoped<ICustomerRepository, CustomerRepository>();
         services.AddScoped<DataSeeder>();
 
         return services;
