@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using QuickBite.Application.Customers;
 using QuickBite.Application.Dishes;
+using QuickBite.Application.Orders;
 using QuickBite.Application.Restaurants;
 
 namespace QuickBite.Application;
@@ -18,6 +19,7 @@ public static class DependencyInjection
         services.AddScoped<IRestaurantService, RestaurantService>();
         services.AddScoped<IDishService, DishService>();
         services.AddScoped<ICustomerService, CustomerService>();
+        services.AddScoped<IOrderService, OrderService>();
 
         return services;
     }

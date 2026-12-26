@@ -71,6 +71,17 @@ public class GlobalExceptionHandlerTests
     }
 
     [Fact]
+    public async Task Nested_field_names_are_camelCased_in_every_segment()
+    {
+        var exception = new FluentValidation.ValidationException(
+            [new FluentValidation.Results.ValidationFailure("Items[1].Quantity", "'Quantity' must be between 1 and 10.")]);
+
+        var (_, _, body) = await Handle(exception);
+
+        Assert.True(body.GetProperty("errors").TryGetProperty("items[1].quantity", out _));
+    }
+
+    [Fact]
     public async Task Business_rule_details_are_listed_as_problems()
     {
         var exception = new BusinessRuleException("Some dishes cannot be ordered.",

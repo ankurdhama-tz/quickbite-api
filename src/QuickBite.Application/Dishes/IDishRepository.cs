@@ -11,6 +11,12 @@ public interface IDishRepository
 
     void Add(Dish dish);
 
+    /// <summary>
+    /// US-10: all the requested dishes in ONE query (WHERE "Id" IN (...)), never one query per dish (D8).
+    /// Ids that don't exist are simply missing from the result.
+    /// </summary>
+    Task<IReadOnlyList<Dish>> GetManyAsync(IReadOnlyCollection<Guid> dishIds, CancellationToken cancellationToken = default);
+
     /// <summary>US-03 AC1: how many of this restaurant's dishes can be ordered right now.</summary>
     Task<int> CountAvailableAsync(Guid restaurantId, CancellationToken cancellationToken = default);
 

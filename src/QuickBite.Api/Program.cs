@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using QuickBite.Api.ErrorHandling;
 using QuickBite.Application;
+using QuickBite.Application.Orders;
 using QuickBite.Infrastructure;
 using QuickBite.Infrastructure.Persistence;
 
@@ -13,6 +14,13 @@ var connectionString = builder.Configuration.GetConnectionString("QuickBite")
     ?? throw new InvalidOperationException("Connection string 'QuickBite' is not configured.");
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(connectionString);
+
+// D7: delivery fee rules from the "DeliveryFee" configuration section. Checked once at startup, so a typo
+// like a negative fee stops the app immediately instead of producing wrong bills later.
+builder.Services.AddOptions<DeliveryFeeOptions>()
+    .Bind(builder.Configuration.GetSection(DeliveryFeeOptions.SectionName))
+    .Validate(o => o.Fee >= 0 && o.FreeDeliveryThreshold >= 0, "DeliveryFee values cannot be negative.")
+    .ValidateOnStart();
 
 // One clock for the whole app (D11). Code asks for TimeProvider; tests can swap in a fake one.
 builder.Services.AddSingleton(TimeProvider.System);

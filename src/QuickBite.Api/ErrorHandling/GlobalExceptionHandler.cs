@@ -57,7 +57,7 @@ internal sealed class GlobalExceptionHandler(
         // Same "errors" shape ASP.NET Core uses for its own model-binding 400s: { "fieldName": ["message", ...] }.
         if (exception is ValidationException validation)
             problem.Extensions["errors"] = validation.Errors
-                .GroupBy(e => JsonNamingPolicy.CamelCase.ConvertName(e.PropertyName))
+                .GroupBy(e => ToJsonPath(e.PropertyName))
                 .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToArray());
 
         // US-10 AC6: "the response names the problem dishes".
@@ -75,4 +75,8 @@ internal sealed class GlobalExceptionHandler(
             Exception = exception
         });
     }
+
+    // "Items[1].Quantity" -> "items[1].quantity": camelCase every segment, so error keys match the JSON the client sent.
+    private static string ToJsonPath(string propertyName) =>
+        string.Join('.', propertyName.Split('.').Select(JsonNamingPolicy.CamelCase.ConvertName));
 }

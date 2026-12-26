@@ -13,6 +13,10 @@ internal sealed class DishRepository(QuickBiteDbContext db) : IDishRepository
 
     public void Add(Dish dish) => db.Dishes.Add(dish);
 
+    // Read-only here (the order copies name and price), so no tracking. Contains() becomes WHERE "Id" = ANY(@ids).
+    public async Task<IReadOnlyList<Dish>> GetManyAsync(IReadOnlyCollection<Guid> dishIds, CancellationToken cancellationToken = default) =>
+        await db.Dishes.AsNoTracking().Where(d => dishIds.Contains(d.Id)).ToListAsync(cancellationToken);
+
     public Task<int> CountAvailableAsync(Guid restaurantId, CancellationToken cancellationToken = default) =>
         db.Dishes.CountAsync(d => d.RestaurantId == restaurantId && d.IsAvailable, cancellationToken);
 

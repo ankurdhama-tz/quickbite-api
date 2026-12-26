@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using QuickBite.Application.Common.Persistence;
 using QuickBite.Application.Customers;
 using QuickBite.Application.Dishes;
+using QuickBite.Application.Orders;
 using QuickBite.Application.Restaurants;
 using QuickBite.Infrastructure.Persistence;
 using QuickBite.Infrastructure.Persistence.Repositories;
@@ -26,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<IRestaurantRepository, RestaurantRepository>();
         services.AddScoped<IDishRepository, DishRepository>();
         services.AddScoped<ICustomerRepository, CustomerRepository>();
+        services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<DataSeeder>();
 
         return services;

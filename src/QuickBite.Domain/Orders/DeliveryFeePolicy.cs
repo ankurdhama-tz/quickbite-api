@@ -22,5 +22,6 @@ public sealed record DeliveryFeePolicy
     }
 
     // "Free from ₹500 upwards": exactly 500.00 is free, 499.99 pays the fee.
-    public decimal FeeFor(decimal subtotal) => subtotal >= FreeDeliveryThreshold ? 0m : Fee;
+    // 0.00m, not 0m: a decimal remembers its scale, so this serializes as 0.00 like every other amount.
+    public decimal FeeFor(decimal subtotal) => subtotal >= FreeDeliveryThreshold ? 0.00m : Fee;
 }
